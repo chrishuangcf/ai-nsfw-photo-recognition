@@ -1,0 +1,60 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend:/app
+      - ./uploads:/app/uploads
+      - ./certs:/app/certs:ro
+      - ollama_status:/tmp:ro
+    environment:
+      - FLASK_ENV=development
+      - PYTHONUNBUFFERED=1
+      - REQUESTS_CA_BUNDLE=/app/certs/ca.pem
+      - SSL_CERT_FILE=/app/certs/ca.pem
+      - CURL_CA_BUNDLE=/app/certs/ca.pem
+    depends_on:
+      - ollama
+    networks:
+      - app-network
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./certs:/etc/ssl/certs/custom:ro
+      - ./ollama-entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
+      - ollama_status:/tmp:rw
+    entrypoint: ["/usr/local/bin/entrypoint.sh"]
+    env_file:
+      - .env.models
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+      - SSL_CERT_FILE=/etc/ssl/certs/custom/ca.pem
+      - REQUESTS_CA_BUNDLE=/etc/ssl/certs/custom/ca.pem
+      - CURL_CA_BUNDLE=/etc/ssl/certs/custom/ca.pem
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend/public:/usr/share/nginx/html
+    depends_on:
+      - backend
+    networks:
+      - app-network
+
+volumes:
+  ollama_data:
+  ollama_status:
+
+networks:
+  app-network:
+    driver: bridge
